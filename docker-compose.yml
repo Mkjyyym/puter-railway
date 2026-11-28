@@ -1,0 +1,22 @@
+# تشغيل محلي — مطابق لما يحدث على Railway
+#   docker compose up --build
+#   ثم افتح http://puter.localhost:4100
+#
+# (نطاقات *.localhost تُحلّ إلى 127.0.0.1 تلقائيًا في المتصفحات الحديثة)
+services:
+  puter:
+    build: .
+    ports:
+      - "4100:4100"
+    environment:
+      PUTER_DOMAIN: puter.localhost
+      PUTER_PROTOCOL: http
+      PUTER_PUB_PORT: "4100"
+      # الحساب الافتراضي:
+      ADMIN_USERNAME: RTQ_67
+      ADMIN_PASSWORD: "@ROblox2011"
+      ADMIN_EMAIL: rtq_67@puter.local
+    volumes:
+      - puter-data:/data
+volumes:
+  puter-data:
