@@ -1,0 +1,4 @@
+# Build context carries only what the image needs — keeps uploads tiny.
+*
+!railway/
+!Dockerfile
