@@ -139,7 +139,7 @@ function writeConfig(dataDir, secrets) {
         url_signature_secret: secrets.url_signature_secret,
 
         // load the SDK from this instance instead of js.puter.com
-        gui_puterjs_bundle: '/sdk/',
+        gui_puterjs_bundle: '/sdk/puter.js',
 
         // self-host: no paid plans, never refuse metered operations
         unlimitedMetering: true,
