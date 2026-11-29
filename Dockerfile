@@ -28,5 +28,4 @@ EXPOSE 4100
 HEALTHCHECK --interval=30s --timeout=5s --start-period=180s --retries=5 \
     CMD wget -qO- http://127.0.0.1:4100/healthcheck > /dev/null 2>&1 || exit 1
 
-USER node
 ENTRYPOINT ["node", "railway/orchestrator.js"]
