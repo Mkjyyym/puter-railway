@@ -25,7 +25,11 @@ import { pathToFileURL } from 'node:url';
 
 import { createProxy } from './proxy.js';
 import { ensureAccount } from './setup-account.mjs';
-import { registerEverythingApps, promoteToAdmin } from './register-apps.mjs';
+import {
+    registerEverythingApps,
+    promoteToAdmin,
+    confirmAccountEmail,
+} from './register-apps.mjs';
 
 const PUTER_HOME = '/opt/puter';
 const INTERNAL_PORT = Number(process.env.PUTER_INTERNAL_PORT || 4200);
@@ -221,7 +225,13 @@ async function request(method, urlPath, { host, body, headers = {} } = {}) {
                 port: INTERNAL_PORT,
                 path: urlPath,
                 method,
-                headers: { host, ...headers },
+                headers: {
+                    host,
+                    ...(body !== undefined
+                        ? { 'content-type': 'application/json' }
+                        : {}),
+                    ...headers,
+                },
             },
             (res) => {
                 let data = '';
@@ -324,6 +334,10 @@ async function main() {
                     apiHost: `api.${DOMAIN}`,
                     admin: { username: adminUsername, password: adminPassword },
                     account,
+                });
+                await confirmAccountEmail({
+                    dbPath: path.join(dataDir, 'puter.sqlite'),
+                    username: account.username,
                 });
                 await promoteToAdmin({
                     dbPath: path.join(dataDir, 'puter.sqlite'),

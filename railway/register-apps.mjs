@@ -79,7 +79,7 @@ export async function registerEverythingApps({ dbPath, manifestPath }) {
             @uid, @owner_user_id, @icon, @name, @title, @description,
             0, 0, @index_url,
             1, 1,
-            0, @tags, @owner_user_id
+            0, @tags, NULL
         )
     `);
 
@@ -161,4 +161,17 @@ if (import.meta.url === `file://${process.argv[1]}`) {
             console.error(e);
             process.exit(1);
         });
+}
+
+// No mail transport on a self-hosted Railway box, so the signup confirmation
+// code can never be delivered. Mark the configured account as confirmed.
+export async function confirmAccountEmail({ dbPath, username }) {
+    const db = openDatabase(dbPath);
+    const result = db
+        .prepare(
+            'UPDATE user SET email_confirmed = 1, requires_email_confirmation = 0 WHERE username = ? AND (email_confirmed = 0 OR requires_email_confirmation = 1)',
+        )
+        .run(username);
+    db.close();
+    if (result.changes > 0) log(`email marked confirmed for "${username}" ✓`);
 }
