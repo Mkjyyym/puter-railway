@@ -28,30 +28,75 @@ export function createProxy({ listenPort, targetPort, domain }) {
         return { path, host };
     };
 
-    const server = http.createServer((req, res) => {
-        const { path, host } = route(req.url);
+    const forward = (req, res, { path, host }, body) => {
         const headers = { ...req.headers, host, 'x-forwarded-host': host };
+        if (body) headers['content-length'] = String(body.length);
+        return new Promise((resolve) => {
+            const upstream = http.request(
+                { ...target, method: req.method, path, headers },
+                (upRes) => resolve(upRes),
+            );
+            upstream.on('error', (err) => resolve(err));
+            if (body) upstream.end(body);
+            else {
+                // Stream the body through untouched (uploads, WebDAV, SSE, …).
+                req.pipe(upstream);
+                req.on('error', () => upstream.destroy());
+            }
+        });
+    };
 
-        const upstream = http.request(
-            { ...target, method: req.method, path, headers },
-            (upRes) => {
-                res.writeHead(upRes.statusCode || 502, upRes.headers);
-                upRes.pipe(res);
-            },
-        );
-
-        upstream.on('error', (err) => {
+    const reply = (res, upRes) => {
+        if (upRes instanceof Error) {
             if (res.headersSent) {
                 res.destroy();
                 return;
             }
             res.writeHead(502, { 'content-type': 'text/plain' });
-            res.end(`puter-railway proxy: upstream error: ${err.message}\n`);
+            res.end(`puter-railway proxy: upstream error: ${upRes.message}\n`);
+            return;
+        }
+        res.writeHead(upRes.statusCode || 502, upRes.headers);
+        upRes.pipe(res);
+    };
+
+    const readBody = (req) =>
+        new Promise((resolve, reject) => {
+            const chunks = [];
+            req.on('data', (c) => chunks.push(c));
+            req.on('end', () => resolve(Buffer.concat(chunks)));
+            req.on('error', reject);
         });
 
-        // Stream the body through untouched (uploads, WebDAV, SSE, …).
-        req.pipe(upstream);
-        req.on('error', () => upstream.destroy());
+    const server = http.createServer(async (req, res) => {
+        const routed = route(req.url);
+        const isApi = routed.host === apiHost;
+        const small =
+            Number(req.headers['content-length'] || 0) <= 1024 * 1024 &&
+            !req.headers['transfer-encoding'];
+
+        // Puter serves some POST routes (/login, /signup, …) only on the
+        // root domain and the rest only on api.<domain>. For small /api POSTs
+        // try api.<domain> first and, on a 404, replay on the root domain.
+        if (isApi && req.method === 'POST' && small) {
+            const body = await readBody(req);
+            const first = await forward(req, res, routed, body);
+            if (!(first instanceof Error) && first.statusCode === 404) {
+                first.resume();
+                const second = await forward(
+                    req,
+                    res,
+                    { path: routed.path, host: domain },
+                    body,
+                );
+                reply(res, second);
+                return;
+            }
+            reply(res, first);
+            return;
+        }
+
+        reply(res, await forward(req, res, routed));
     });
 
     // WebSocket / socket upgrade tunneling.
