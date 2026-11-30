@@ -321,8 +321,7 @@ async function waitForAdminPassword(timeoutMs) {
 // ── main ─────────────────────────────────────────────────────────────
 
 async function startS3(dataDir) {
-    const req = createRequire(path.join(PUTER_HOME, 'package.json'));
-    const { startFauxqs } = await import(pathToFileURL(req.resolve('fauxqs')).href);
+    const { startFauxqs } = await import('fauxqs');
     await startFauxqs({
         host: '127.0.0.1',
         port: S3_PORT,
