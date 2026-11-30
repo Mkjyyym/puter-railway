@@ -336,7 +336,7 @@ async function main() {
                 const probe = await viaProxy('POST', '/login', {
                     body: { username: '__probe__', password: '__probe__' },
                 });
-                if (probe.status !== 404) {
+                if (probe.status !== 404 || probe.json?.message === 'Username not found.') {
                     log(`api routes ready (login probe → ${probe.status})`);
                     break;
                 }
