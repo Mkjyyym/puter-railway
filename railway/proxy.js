@@ -96,7 +96,33 @@ export function createProxy({ listenPort, targetPort, domain }) {
             return;
         }
 
-        reply(res, await forward(req, res, routed));
+        let up = await forward(req, res, routed);
+
+        // Puter redirects to hosting subdomains (e.g. the app-icons site
+        // `puter-app-icons.site.<domain>`) that have no DNS on Railway's
+        // default domain. Follow those redirects internally and serve the
+        // result from the same origin.
+        if (req.method === 'GET' || req.method === 'HEAD') {
+            for (let hop = 0; hop < 3 && !(up instanceof Error); hop++) {
+                const code = up.statusCode || 0;
+                const loc = up.headers.location;
+                if (code < 300 || code > 399 || !loc) break;
+                let u;
+                try {
+                    u = new URL(loc, `https://${domain}`);
+                } catch {
+                    break;
+                }
+                if (!u.hostname.endsWith(`.${domain}`)) break;
+                up.resume();
+                up = await forward(
+                    req,
+                    res,
+                    { path: u.pathname + u.search, host: u.hostname },
+                );
+            }
+        }
+        reply(res, up);
     });
 
     // WebSocket / socket upgrade tunneling.
