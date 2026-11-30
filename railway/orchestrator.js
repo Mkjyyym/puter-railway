@@ -227,6 +227,10 @@ async function request(method, urlPath, { host, body, headers = {} } = {}) {
                 method,
                 headers: {
                     host,
+                    // mimic what the public proxy sends (Railway edge → proxy)
+                    'x-forwarded-host': host,
+                    'x-forwarded-proto': PROTOCOL,
+                    origin: ORIGIN,
                     ...(body !== undefined
                         ? { 'content-type': 'application/json' }
                         : {}),
