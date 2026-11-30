@@ -329,6 +329,23 @@ async function main() {
                 port: PUBLIC_PORT,
             });
 
+        // /healthcheck answers before the api routes are mounted; wait until
+        // /login stops returning 404 so account setup doesn't race the boot.
+        for (let i = 0; i < 90; i++) {
+            try {
+                const probe = await viaProxy('POST', '/login', {
+                    body: { username: '__probe__', password: '__probe__' },
+                });
+                if (probe.status !== 404) {
+                    log(`api routes ready (login probe → ${probe.status})`);
+                    break;
+                }
+            } catch {
+                /* proxy not accepting yet */
+            }
+            await sleep(2000);
+        }
+
         const adminUsername = process.env.ADMIN_BOOTSTRAP_USERNAME || 'admin';
         const adminPassword = (
             await waitForAdminPassword(
