@@ -30,7 +30,7 @@ export function createProxy({ listenPort, targetPort, domain }) {
 
     const server = http.createServer((req, res) => {
         const { path, host } = route(req.url);
-        const headers = { ...req.headers, host };
+        const headers = { ...req.headers, host, 'x-forwarded-host': host };
 
         const upstream = http.request(
             { ...target, method: req.method, path, headers },
@@ -57,7 +57,7 @@ export function createProxy({ listenPort, targetPort, domain }) {
     // WebSocket / socket upgrade tunneling.
     server.on('upgrade', (req, socket, head) => {
         const { path, host } = route(req.url);
-        const headers = { ...req.headers, host };
+        const headers = { ...req.headers, host, 'x-forwarded-host': host };
 
         const upstream = http.request({
             ...target,
