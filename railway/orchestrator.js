@@ -216,13 +216,13 @@ function spawnPuter() {
 
 // ── http helpers (explicit Host header control) ──────────────────────
 
-async function request(method, urlPath, { host, body, headers = {} } = {}) {
+async function request(method, urlPath, { host, body, headers = {}, port = INTERNAL_PORT } = {}) {
     const { default: http } = await import('node:http');
     return new Promise((resolve, reject) => {
         const req = http.request(
             {
                 host: '127.0.0.1',
-                port: INTERNAL_PORT,
+                port,
                 path: urlPath,
                 method,
                 headers: {
@@ -311,6 +311,24 @@ async function main() {
             Number(process.env.PUTER_HEALTH_TIMEOUT_MS || 300_000),
         );
 
+        createProxy({
+            listenPort: PUBLIC_PORT,
+            targetPort: INTERNAL_PORT,
+            domain: DOMAIN,
+        });
+        log(
+            `reverse proxy listening on 0.0.0.0:${PUBLIC_PORT} → 127.0.0.1:${INTERNAL_PORT}`,
+        );
+
+        // Account setup goes through the public proxy (same path a browser
+        // takes), so api-subdomain routing behaves exactly as for users.
+        const viaProxy = (method, urlPath, opts = {}) =>
+            request(method, `/api${urlPath}`, {
+                ...opts,
+                host: DOMAIN,
+                port: PUBLIC_PORT,
+            });
+
         const adminUsername = process.env.ADMIN_BOOTSTRAP_USERNAME || 'admin';
         const adminPassword = (
             await waitForAdminPassword(
@@ -333,7 +351,7 @@ async function main() {
         } else {
             try {
                 await ensureAccount({
-                    request,
+                    request: viaProxy,
                     domain: DOMAIN,
                     apiHost: `api.${DOMAIN}`,
                     admin: { username: adminUsername, password: adminPassword },
@@ -366,14 +384,6 @@ async function main() {
             log(`warning: app registration failed: ${e.message}`);
         }
 
-        createProxy({
-            listenPort: PUBLIC_PORT,
-            targetPort: INTERNAL_PORT,
-            domain: DOMAIN,
-        });
-        log(
-            `reverse proxy listening on 0.0.0.0:${PUBLIC_PORT} → 127.0.0.1:${INTERNAL_PORT}`,
-        );
         log(`open ${ORIGIN} — sign in as ${account.username}`);
     } catch (e) {
         log(`fatal: ${e.message}`);
