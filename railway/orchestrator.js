@@ -111,6 +111,26 @@ function loadSecrets(dataDir) {
 
 // ── config.json ──────────────────────────────────────────────────────
 
+// AI providers: only enabled when the matching API key env var is set.
+function buildProviders() {
+    const map = {
+        OPENAI_API_KEY: ['openai-completion', 'openai-image-generation'],
+        ANTHROPIC_API_KEY: ['claude'],
+        GEMINI_API_KEY: ['gemini'],
+        XAI_API_KEY: ['xai'],
+        OPENROUTER_API_KEY: ['openrouter'],
+        MISTRAL_API_KEY: ['mistral'],
+        DEEPSEEK_API_KEY: ['deepseek'],
+    };
+    const providers = { ollama: { enabled: false } };
+    for (const [envName, ids] of Object.entries(map)) {
+        const key = process.env[envName];
+        if (!key) continue;
+        for (const id of ids) providers[id] = { apiKey: key };
+    }
+    return providers;
+}
+
 function writeConfig(dataDir, secrets) {
     const configPath =
         process.env.PUTER_CONFIG_PATH || '/etc/puter/config.json';
@@ -150,7 +170,7 @@ function writeConfig(dataDir, secrets) {
         meteringEnforcement: { subscriptions: false },
 
         // do not probe a local Ollama that isn't there
-        providers: { ollama: { enabled: false } },
+        providers: buildProviders(),
 
         // Railway edge terminates TLS → one proxy hop
         trust_proxy: 1,
