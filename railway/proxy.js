@@ -15,25 +15,37 @@
 
 import http from 'node:http';
 
-export function createProxy({ listenPort, targetPort, domain }) {
+export function createProxy({ listenPort, targetPort, domain, s3Port = 4566 }) {
     const target = { host: '127.0.0.1', port: targetPort };
 
     const apiHost = `api.${domain}`;
 
     // Decide the upstream request shape for a request path.
     const route = (reqUrl) => {
+        if (reqUrl === '/s3' || reqUrl.startsWith('/s3/')) {
+            return {
+                path: reqUrl.slice(3) || '/',
+                host: `127.0.0.1:${s3Port}`,
+                s3: true,
+            };
+        }
         const isApi = reqUrl === '/api' || reqUrl.startsWith('/api/');
         const path = isApi ? reqUrl.slice(4) || '/' : reqUrl;
         const host = isApi ? apiHost : domain;
         return { path, host };
     };
 
-    const forward = (req, res, { path, host }, body) => {
+    const forward = (req, res, { path, host, s3 }, body) => {
         const headers = { ...req.headers, host, 'x-forwarded-host': host };
         if (body) headers['content-length'] = String(body.length);
         return new Promise((resolve) => {
             const upstream = http.request(
-                { ...target, method: req.method, path, headers },
+                {
+                    ...(s3 ? { host: '127.0.0.1', port: s3Port } : target),
+                    method: req.method,
+                    path,
+                    headers,
+                },
                 (upRes) => resolve(upRes),
             );
             upstream.on('error', (err) => resolve(err));

@@ -22,6 +22,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
 
 import { createProxy } from './proxy.js';
 import { ensureAccount } from './setup-account.mjs';
@@ -32,6 +33,7 @@ import {
 } from './register-apps.mjs';
 
 const PUTER_HOME = '/opt/puter';
+const S3_PORT = Number(process.env.PUTER_S3_PORT || 4566);
 const INTERNAL_PORT = Number(process.env.PUTER_INTERNAL_PORT || 4200);
 const PUBLIC_PORT = Number(process.env.PORT || 4100);
 
@@ -182,10 +184,18 @@ function writeConfig(dataDir, secrets) {
             engine: 'sqlite',
             path: path.join(dataDir, 'puter.sqlite'),
         },
+        // Object storage: an S3 server (fauxqs) the orchestrator runs on a
+        // private port. Presigned browser upload/download URLs must point at
+        // the public origin (127.0.0.1 is unreachable from a browser), so
+        // they use `<origin>/s3`, which the proxy forwards to that server.
         s3: {
-            localConfig: {
-                dataDir: path.join(dataDir, 'fauxqs'),
-                s3StorageDir: path.join(dataDir, 'fauxqs-s3'),
+            s3Config: {
+                endpoint: `http://127.0.0.1:${S3_PORT}`,
+                publicEndpoint: `${ORIGIN}/s3`,
+                accessKeyId: 'fakeAccessKeyId',
+                secretAccessKey: 'fakeSecretAccessKey',
+                region: 'us-west-2',
+                forcePathStyle: true,
             },
         },
     };
@@ -310,6 +320,20 @@ async function waitForAdminPassword(timeoutMs) {
 
 // ── main ─────────────────────────────────────────────────────────────
 
+async function startS3(dataDir) {
+    const req = createRequire(path.join(PUTER_HOME, 'package.json'));
+    const { startFauxqs } = await import(pathToFileURL(req.resolve('fauxqs')).href);
+    await startFauxqs({
+        host: '127.0.0.1',
+        port: S3_PORT,
+        logger: false,
+        dataDir: path.join(dataDir, 'fauxqs'),
+        s3StorageDir: path.join(dataDir, 'fauxqs-s3'),
+        init: { region: 'us-west-2', buckets: ['puter-local'] },
+    });
+    log(`s3 (fauxqs) listening on 127.0.0.1:${S3_PORT}`);
+}
+
 async function main() {
     const puter = spawnPuter();
 
@@ -324,6 +348,7 @@ async function main() {
     try {
         const dataDir = resolveDataDir();
         log(`data dir: ${dataDir}`);
+        await startS3(dataDir);
         const secrets = loadSecrets(dataDir);
         writeConfig(dataDir, secrets);
 
@@ -335,6 +360,7 @@ async function main() {
             listenPort: PUBLIC_PORT,
             targetPort: INTERNAL_PORT,
             domain: DOMAIN,
+            s3Port: S3_PORT,
         });
         log(
             `reverse proxy listening on 0.0.0.0:${PUBLIC_PORT} → 127.0.0.1:${INTERNAL_PORT}`,
